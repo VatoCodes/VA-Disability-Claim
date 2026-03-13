@@ -1,0 +1,120 @@
+"""
+ContextValidator - Local LLM-powered context classification.
+
+This module takes a text snippet and a condition name, then queries
+a local LLM (e.g., Ollama or a similar OpenAI-compatible API) to
+classify the medical context as active, negated, family history, etc.,
+in order to reduce false positives.
+"""
+
+import json
+import urllib.request
+import urllib.error
+import logging
+
+logger = logging.getLogger(__name__)
+
+class ContextValidator:
+    """Validates the context of a condition mention using a local LLM."""
+
+    # We use a JSON schema enforced prompt
+    SYSTEM_PROMPT = """
+You are an expert clinical data extractor assisting with VA Disability Claims.
+Your task is to analyze a short medical text snippet and determine the clinical context of a specific mentioned condition.
+
+Classify the mention into exactly one of the following categories:
+1. ACTIVE_DIAGNOSIS: The patient currently has this condition, or it is a confirmed historical diagnosis of the patient.
+2. NEGATED: The text explicitly states the patient DOES NOT have this condition (e.g., "denies asthma", "negative for diabetes").
+3. FAMILY_HISTORY: The condition belongs to a family member, not the patient.
+4. QUESTIONNAIRE/SCREENING: The text is part of a blank form or screening question, not a diagnosis.
+5. UNCERTAIN: The context is too ambiguous to determine.
+
+Return your analysis as a valid JSON object with the following schema:
+{
+  "category": "ACTIVE_DIAGNOSIS|NEGATED|FAMILY_HISTORY|QUESTIONNAIRE|UNCERTAIN",
+  "reasoning": "A brief 1-sentence explanation of why"
+}
+"""
+
+    def __init__(self, api_url: str = "http://localhost:11434/api/generate", model: str = "llama3:latest"):
+        """
+        Initialize the Context Validator.
+        Defaults to an Ollama local API endpoint.
+        """
+        self.api_url = api_url
+        self.model = model
+
+    def validate_claim(self, condition: str, snippet: str) -> dict:
+        """
+        Query the LLM to classify the context of the condition within the snippet.
+        
+        Args:
+            condition: The formal VA condition name.
+            snippet: The text snippet surrounding the matched keyword.
+            
+        Returns:
+            A dictionary with 'category' and 'reasoning'.
+        """
+        prompt = f'CONDITION MENTIONED: "{condition}"\nTEXT SNIPPET: "{snippet}"\n'
+
+        payload = {
+            "model": self.model,
+            "system": self.SYSTEM_PROMPT.strip(),
+            "prompt": prompt,
+            "stream": False,
+            "format": "json"
+        }
+
+        try:
+            req = urllib.request.Request(
+                self.api_url, 
+                data=json.dumps(payload).encode('utf-8'),
+                headers={'Content-Type': 'application/json'}
+            )
+            with urllib.request.urlopen(req, timeout=10) as response:
+                result = json.loads(response.read().decode('utf-8'))
+                
+                # The response 'response' field contains the generated JSON string
+                if 'response' in result:
+                    llm_json = json.loads(result['response'])
+                    return {
+                        "category": llm_json.get("category", "UNCERTAIN").upper(),
+                        "reasoning": llm_json.get("reasoning", "Parsed from LLM")
+                    }
+                else:
+                    return {"category": "UNCERTAIN", "reasoning": "Unexpected LLM API response structure."}
+                    
+        except (urllib.error.URLError, json.JSONDecodeError, KeyError) as e:
+            logger.warning(f"ContextValidator LLM call failed: {e}. Defaulting to ACTIVE_DIAGNOSIS.")
+            # Fallback for when the local LLM is down or not installed
+            return {
+                "category": "ACTIVE_DIAGNOSIS", 
+                "reasoning": f"LLM Unreachable ({e}). Assumed active to prevent false negatives."
+            }
+
+    def filter_claims(self, claims: list[dict]) -> tuple[list[dict], list[dict]]:
+        """
+        Iterate over fuzzy-matched claims and validate them via LLM.
+        
+        Returns:
+            (valid_claims, rejected_claims)
+        """
+        valid = []
+        rejected = []
+        
+        for claim in claims:
+            # We pass the aggregated snippet to the LLM to evaluate the overall context
+            res = self.validate_claim(claim["condition"], claim["evidence_snippet"])
+            
+            # Save the LLM's opinion onto the claim dictionary
+            claim["context_category"] = res["category"]
+            claim["context_reasoning"] = res["reasoning"]
+            
+            # Reject if it's explicitly negated, family history, or a blank questionnaire
+            if res["category"] in ["NEGATED", "FAMILY_HISTORY", "QUESTIONNAIRE", "QUESTIONNAIRE/SCREENING"]:
+                rejected.append(claim)
+            else:
+                # ACTIVE_DIAGNOSIS or UNCERTAIN should be kept for the Veteran to review
+                valid.append(claim)
+                
+        return valid, rejected

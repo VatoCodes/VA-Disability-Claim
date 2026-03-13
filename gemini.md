@@ -1,0 +1,86 @@
+# Data Schema (gemini.md)
+
+## Input Shape
+
+### Pipeline Input (`main_orchestrator.py`)
+```json
+{
+  "pdf_path": "string — path to scanned AWP/HAIMS/JLV PDF",
+  "truth_file": "string | null — path to ground-truth PII JSON",
+  "master_list": "string | null — path to va_master_list.json",
+  "redaction_engine": "'presidio' | 'jsl'",
+  "fuzzy_threshold": "int (0–100, default 85)"
+}
+```
+
+### Ground Truth (`config/test_truth.json`)
+```json
+{
+  "NAME": "string",
+  "SSN": "string (XXX-XX-XXXX)",
+  "SERVICE_NUM": "string (e.g. RA12345678)",
+  "DOB": "string (MM/DD/YYYY)",
+  "LOCATION": "string",
+  "UNIT": "string"
+}
+```
+
+### VA Master List Entry (`config/va_master_list.json`)
+```json
+{
+  "DC XXXX": {
+    "condition": "string — formal VA condition name",
+    "keywords": ["string[] — symptom aliases and drug names"],
+    "common_source": "string — AWP/HAIMS/JLV"
+  }
+}
+```
+
+## Output/Payload Shape
+
+### Pipeline Output (returned by `run_pipeline()`)
+```json
+{
+  "raw_text": "string — OCR-extracted text",
+  "redacted_text": "string — PII-free text",
+  "record_type": "'AWP' | 'HAIMS' | 'JLV' | 'UNKNOWN'",
+  "privacy_score": "float (0–100)",
+  "validation_results": {
+    "passed": ["string[] — entity types removed"],
+    "failed": ["string[] — entity types leaked"],
+    "warnings": ["string[] — advisory messages"]
+  },
+  "claims": [
+    {
+      "dc_code": "string — e.g. 'DC 6260'",
+      "condition": "string — e.g. 'Tinnitus'",
+      "confidence": "int (0–100)",
+      "matched_keyword": "string",
+      "evidence_snippet": "string",
+      "common_source": "string",
+      "evidence_score": "int (0–100) — composite Caluza + Chronicity score",
+      "evidence_grade": "'A' | 'B' | 'C' | 'D' | 'F'",
+      "caluza": {
+        "current_diagnosis": {"found": "bool", "confidence": "int", "snippet": "string"},
+        "in_service_event":  {"found": "bool", "confidence": "int", "snippet": "string"},
+        "medical_nexus":     {"found": "bool", "confidence": "int", "snippet": "string"}
+      },
+      "chronicity": {
+        "dates_found": ["string[] — YYYY-MM-DD"],
+        "span_months": "int",
+        "is_chronic": "bool — true if span ≥ 6 months"
+      },
+      "evidence_gaps": ["string[] — actionable recommendations"]
+    }
+  ],
+  "report_text": "string — formatted plain-text report",
+  "output_paths": {
+    "cleaned_text": "string — path to saved redacted text",
+    "report": "string — path to saved report"
+  }
+}
+```
+
+## Maintenance Log
+- 2026-03-12: Initial schema defined for V1 pipeline.
+- 2026-03-13: Added EvidenceValidator fields (evidence_score, evidence_grade, caluza, chronicity, evidence_gaps).

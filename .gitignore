@@ -1,0 +1,36 @@
+# Never upload medical data, PII, or research data
+data/raw/*
+data/processed/*
+data/output/*
+data/research/*
+config/test_truth.json
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+ZZ_Dropbox/
+claude.md
+.venv*/
+
+# Keep directory structure
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/output/.gitkeep
+!data/research/.gitkeep
