@@ -9,13 +9,12 @@
 - Created professional README.md for GitHub
 - Defined formal data schema in `gemini.md`
 
-### 2026-03-13: EvidenceValidator Module
-- Scraped r/VeteransBenefits (16 posts) for evidence quality research via `tools/reddit_scraper.py`
-- Built `src/evidence_validator.py` — Caluza Triangle scoring (LLM + heuristic fallback) + Chronicity date parsing
-- Integrated as **Step 4.75** in `main_orchestrator.py` (between ContextValidator and Report)
-- Updated `report.py` to display evidence grades, ✓/✗ Caluza status, and actionable gap recommendations
-- Added 29 new tests in `tests/test_evidence_validator.py`
-- Updated `gemini.md` schema with new output fields
+### 2026-03-13: Deep Scraping & Insight Integration
+- Migrated `tools/reddit_scraper.py` → `src/scraper/reddit_scraper.py` and updated logic.
+- Built `src/scraper/deep_vbkb_scraper.py` — site-wide crawl via `sitemap.xml` (ratings, heart, appeals).
+- Built `src/scraper/knowledge_processor.py` — synthesized VBKB + Reddit data into unified insights.
+- Expanded `config/va_master_list.json` with 600+ new Diagnostic Codes from VBKB.
+- Created automated insight reports in `data/research/knowledge_insights_summary.json`.
 
 ## Errors
 - Python 3.14 incompatible with spacy/pydantic v1 (Presidio dependency)
@@ -25,10 +24,8 @@
 ## Tests
 - 65 passed, 3 skipped/failed (doctr not installed in .venv)
 - EvidenceValidator: 29 tests — date extraction, chronicity, heuristic Caluza, LLM fallback, gaps, grades, integration
-- Validator: weighted privacy scoring verified (perfect, leaked, custom weights)
-- Mapper: fuzzy matching verified (tinnitus, PTSD, migraines, sleep apnea, OCR typos)
-- Ingestion: record-type detection verified (AWP, HAIMS, JLV, UNKNOWN)
-- Report: structure, claims, evidence grades, pass/fail, disclaimer all verified
+- Scrapers: Verified `deep_vbkb_scraper.py` and `reddit_scraper.py` execution in `.venv312`.
+- Knowledge Processor: Verified insight synthesis and summary report generation.
 
 ## Results
 - V1 pipeline complete and tested. Ready for PDF integration testing.

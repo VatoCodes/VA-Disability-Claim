@@ -40,5 +40,23 @@ Scraped 16 posts from r/VeteransBenefits across 6 search queries (evidence, nexu
 These findings directly informed the scoring weights in `src/evidence_validator.py`:
 - Current Diagnosis: 35% | In-Service Event: 25% | Medical Nexus: 25% | Chronicity: 15%
 
+### Deep Knowledge Extraction (VBKB Site-Wide)
+**Date**: 2026-03-13  
+**Tool**: `src/scraper/deep_vbkb_scraper.py`
+
+Expanded beyond simple DC codes to crawl the entire knowledge base. 
+- **High-Value Sections**: Extracted text from `ratingsindex`, `appeals`, `heart` (body systems), and `blog-1-1`.
+- **Observation**: VBKB content is highly structured but often generic; cross-referencing with Reddit "layman terms" is essential for accurate fuzzy matching.
+
+## Discoveries
+### Reddit & VBKB Insight Synthesis
+**Date**: 2026-03-13  
+**Tool**: `src/scraper/knowledge_processor.py`
+
+Unified findings from disparate sources into a structured insight report:
+- **Top Growth Terms**: Identified high-frequency community terms: "100%", "Caluza", "Nexus Letter", "Private Medical Records".
+- **Nexus Strategy**: Discovered successful user patterns for "Service Connection" involving specific "at least as likely as not" phrasing in medical opinions.
+
 ## Constraints
-(To be updated after Discovery)
+- **OCR Fallback**: `DocTR` remains uninstalled in the primary `.venv`, requiring `.venv312` for development work.
+- **Token Efficiency**: While scraping is free, subsequent LLM synthesis must be batched to maintain cost-effectiveness.

@@ -28,3 +28,10 @@ These are feature ideas, optimizations, and technical debt items to consider for
   1. **Page Number Tracking & Complete Evidence Listing**: Update PyMuPDF/DocTR to map text blocks back to PDF page numbers. Instead of returning one snippet per claim, return a list of *all* high-confidence snippets across all documents, explicitly logging the source file and page number for each (e.g., `Snippet 1: ROMERO_DREW_AWP.pdf (Page 42)`, `Snippet 2: ROMERO_HAIMS.pdf (Page 5)`).
   2. **Section Header Parsing with Aggregation**: Implement regex to detect standard medical headers (Subjective, Objective, Assessment, Plan) above each snippet. The final report aggregates all evidence snippets by their medical section, so the Veteran can see if a condition was repeatedly logged in the "Assessment" sections versus just reported in "Family History".
   3. **Interactive Highlighted Output (Gold Standard)**: Generate an HTML report and a modified copy of the source PDFs with all evidence snippets highlighted in yellow. The report includes hyperlinks mapping every instance directly to the exact page and highlight in the PDF.
+
+## 7. ~~Deep Knowledge Extraction (VBKB & Reddit)~~ ✅ DONE (2026-03-13)
+- **Implemented** crawlers for site-wide knowledge extraction and a processor to synthesize community insights.
+
+## 8. Automated Keyword Injection
+- **Problem**: We have the "Top Growth Terms" from Reddit but they haven't been automatically injected into `va_master_list.json` yet.
+- **Solution**: Update `knowledge_processor.py` to automatically suggest and (after user approval) append new keywords to the matching dictionary.
