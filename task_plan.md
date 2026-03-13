@@ -15,11 +15,11 @@
 ## Checklists
 - [x] Answer 5 Discovery Questions
 - [x] Define Payload Shape
-- [x] Unit tests passing (26/26 + 4 skipped)
+- [x] Unit tests passing (72/72)
 
 ## Next Steps
 - [x] Deploy with Python 3.12 for full Presidio/spacy compatibility (.venv312)
-- [ ] Install DocTR and test with real scanned PDFs
+- [x] Install DocTR and test with real scanned PDFs
 - [ ] Implement JSL container integration
 - [x] Add chronicity detection across multi-year records
 - [x] Add Caluza Triangle evidence quality scoring (EvidenceValidator)
