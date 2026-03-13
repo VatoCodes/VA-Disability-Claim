@@ -130,6 +130,12 @@ class VeteranReportGenerator:
                         f"months ({earliest} → {latest})"
                     )
 
+                # Source page traceability
+                page_nums = claim.get("page_numbers", [])
+                if page_nums:
+                    pages_str = ", ".join(str(p) for p in page_nums)
+                    lines.append(f"      Source Page(s)  : {pages_str}")
+
                 # Show all records if chronic, otherwise just the common source type
                 if claim.get("is_chronic"):
                     sources = ", ".join(claim["found_in"])

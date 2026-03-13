@@ -44,7 +44,9 @@ Additional notes and follow-up.
         claims = mapper.find_potential_claims(mock_text, threshold=90)
         assert len(claims) == 1
         assert "Page 2" in claims[0]["evidence_snippet"]
-        
+        assert "page_numbers" in claims[0], "Missing page_numbers field"
+        assert "2" in claims[0]["page_numbers"], f"Expected page '2' in {claims[0]['page_numbers']}"
+
         print("Page number extraction tests passed!")
         
     finally:

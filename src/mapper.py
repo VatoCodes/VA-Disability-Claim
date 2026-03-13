@@ -82,17 +82,20 @@ class ClaimMapper:
                             "matched_keyword": best_keyword,
                             "evidence_snippet": f"{evidence_prefix} {snippet}",
                             "common_source": entry.get("common_source", "UNKNOWN"),
-                            "found_in": {filename}
+                            "found_in": {filename},
+                            "page_numbers": [page_num] if page_num and page_num != "?" else [],
                         }
                     else:
                         # Update confidence if higher
                         if best_score > aggregated_claims[dc_code]["confidence"]:
                             aggregated_claims[dc_code]["confidence"] = best_score
                             aggregated_claims[dc_code]["matched_keyword"] = best_keyword
-                        
+
                         # Add snippet to evidence
                         aggregated_claims[dc_code]["evidence_snippet"] += f"\n{evidence_prefix} {snippet}"
                         aggregated_claims[dc_code]["found_in"].add(filename)
+                        if page_num and page_num != "?" and page_num not in aggregated_claims[dc_code]["page_numbers"]:
+                            aggregated_claims[dc_code]["page_numbers"].append(page_num)
 
         # Convert back to list and calculate chronicity
         matches = []
