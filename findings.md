@@ -74,6 +74,35 @@ Unified findings from disparate sources into a structured insight report:
 - The bottleneck is **Ollama**, not JSL — the ContextValidator needs an LLM to filter negated/questionnaire mentions
 - Record type detection shows UNKNOWN for all 3 — header keyword check on first 1000 chars misses OCR'd headers
 
+### Ollama Baseline Results (mistral:7b)
+**Date**: 2026-03-13
+**Conditions**: Ollama v0.17.7, `mistral:7b` (4.4 GB), M1 Pro 16 GB
+
+| PDF | Found | Valid | Rejected | Grade D | Grade F | Privacy |
+|-----|-------|-------|----------|---------|---------|---------|
+| AWP (144p digital) | 72 | 67 | 5 | 2 | 65 | 100% |
+| JLV (578p digital) | 44 | 44 | 0 | 7 | 37 | 100% |
+| HAIMS (48p scanned) | 70 | 62 | 8 | 12 | 50 | 100% |
+
+**Key observations**:
+- LLM context filtering eliminated 13 false positives vs heuristic baseline — primarily negated lab results, screening form entries, and family history mentions.
+- JLV 0 rejections is correct: it is a pure clinical record with no screening noise.
+- HAIMS had the most rejections (8) due to VA intake form templates with blank questionnaire fields.
+- All grades remain F/D because single-document analysis cannot satisfy the full Caluza Triangle: In-Service Event and Medical Nexus elements live in STRs and C&P exam reports which are not yet in the pipeline.
+- One confirmed false positive slipped through (Cervicitis #19, JLV p.252): lab test for gonorrhoeae with negative result — the "negative" result was outside the evidence snippet window, so the LLM classified it as ACTIVE_DIAGNOSIS.
+
+### Known Logic Deficiencies Identified
+**Date**: 2026-03-13
+
+| Issue | Impact | Root Cause |
+|-------|--------|------------|
+| Chronicity is document-level, not claim-level | Every claim in a multi-year doc scores full chronicity — regardless of whether that specific condition appears once or 50 times | `_extract_dates()` scans full text; `_evaluate_chronicity()` uses global min/max |
+| No service date context | In-Service Event always scores 0 unless "active duty"/"Fort X" appears in the snippet | Pipeline has no knowledge of Veteran's service period |
+| Evidence snippet too narrow | Lab result negations ("result: negative") fall outside the snippet window | Snippet window not configurable; too small for multi-line lab entries |
+| No LAB_NEGATIVE pattern | ContextValidator prompt only catches linguistic negations, not structured lab result negatives | SYSTEM_PROMPT missing explicit lab result category |
+| Single-document isolation | Claims from AWP, JLV, and HAIMS scored independently — no cross-file evidence aggregation | Each `run_pipeline()` call is stateless |
+
 ## Constraints
 - **LLM Dependency**: Without Ollama running, ContextValidator and EvidenceValidator fall back to heuristics, producing high false-positive rates and all-F grades.
 - **OCR Handwriting**: DocTR handles printed text well but garbles handwritten cursive on military intake forms (HAIMS).
+- **Caluza Triangle Single-Doc Limitation**: In-Service Event and Medical Nexus scores will always be 0 on clinical records alone. Multi-document runs and/or service date injection are required to score these elements.

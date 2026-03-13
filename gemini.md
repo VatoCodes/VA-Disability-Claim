@@ -86,7 +86,18 @@
 }
 ```
 
+## Pipeline Input — Planned Extensions
+The following CLI flags are planned but not yet implemented:
+```json
+{
+  "service_start": "string | null — Veteran service start date (YYYY-MM-DD), enables in-service event detection",
+  "service_end":   "string | null — Veteran service end date (YYYY-MM-DD)",
+  "model":         "string — Ollama model override (default: mistral:7b; recommended 16GB: mistral-nemo:12b)"
+}
+```
+
 ## Maintenance Log
 - 2026-03-12: Initial schema defined for V1 pipeline.
 - 2026-03-13: Added EvidenceValidator fields (evidence_score, evidence_grade, caluza, chronicity, evidence_gaps).
 - 2026-03-13: Added page_numbers, is_chronic, found_in, rejected_claims, html_report output path.
+- 2026-03-13: Noted chronicity.dates_found is currently document-level (known bug — fix: scope to claim-level window). Noted in_service_event requires service_start/service_end injection to score correctly.

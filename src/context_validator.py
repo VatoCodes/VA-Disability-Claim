@@ -36,7 +36,7 @@ Return your analysis as a valid JSON object with the following schema:
 }
 """
 
-    def __init__(self, api_url: str = "http://localhost:11434/api/generate", model: str = "llama3:latest"):
+    def __init__(self, api_url: str = "http://localhost:11434/api/generate", model: str = "mistral:7b"):
         """
         Initialize the Context Validator.
         Defaults to an Ollama local API endpoint.
@@ -71,7 +71,7 @@ Return your analysis as a valid JSON object with the following schema:
                 data=json.dumps(payload).encode('utf-8'),
                 headers={'Content-Type': 'application/json'}
             )
-            with urllib.request.urlopen(req, timeout=10) as response:
+            with urllib.request.urlopen(req, timeout=60) as response:
                 result = json.loads(response.read().decode('utf-8'))
                 
                 # The response 'response' field contains the generated JSON string
@@ -84,7 +84,7 @@ Return your analysis as a valid JSON object with the following schema:
                 else:
                     return {"category": "UNCERTAIN", "reasoning": "Unexpected LLM API response structure."}
                     
-        except (urllib.error.URLError, json.JSONDecodeError, KeyError) as e:
+        except (urllib.error.URLError, json.JSONDecodeError, KeyError, TimeoutError, OSError) as e:
             logger.warning(f"ContextValidator LLM call failed: {e}. Defaulting to ACTIVE_DIAGNOSIS.")
             # Fallback for when the local LLM is down or not installed
             return {

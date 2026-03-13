@@ -94,7 +94,7 @@ Return your analysis as a valid JSON object:
     def __init__(
         self,
         api_url: str = "http://localhost:11434/api/generate",
-        model: str = "llama3:latest",
+        model: str = "mistral:7b",
     ):
         self.api_url = api_url
         self.model = model
@@ -206,7 +206,7 @@ Return your analysis as a valid JSON object:
                     llm_json = json.loads(result["response"])
                     return self._normalize_caluza_response(llm_json)
 
-        except (urllib.error.URLError, json.JSONDecodeError, KeyError) as e:
+        except (urllib.error.URLError, json.JSONDecodeError, KeyError, TimeoutError, OSError) as e:
             logger.warning(
                 f"EvidenceValidator LLM call failed: {e}. Using heuristic fallback."
             )

@@ -26,6 +26,18 @@
   - **HAIMS** (48p, scanned OCR): 70 claims, 92K chars, 100% privacy
 - All claims noisy without Ollama (ContextValidator/EvidenceValidator fallback to heuristics).
 
+### 2026-03-13: Ollama Integration & Mistral:7b Baseline
+- Installed Ollama (v0.17.7) and pulled `mistral:7b` (4.4 GB) on M1 Pro 16 GB.
+- Updated default model in `src/context_validator.py` and `src/evidence_validator.py` from `llama3:latest` → `mistral:7b`.
+- Fixed `TimeoutError` (uncaught `OSError` subclass) crashing the pipeline when Ollama was under concurrent load — added `TimeoutError, OSError` to except clauses in both validators.
+- Increased `ContextValidator` LLM timeout from 10s → 60s to handle cold-start and queue latency.
+- Re-ran full baseline on all 3 PDFs **with Ollama active** (mistral:7b):
+  - **AWP** (144p, digital): 72 found → **67 valid, 5 rejected** (negated/questionnaire)
+  - **JLV** (578p, digital): 44 found → **44 valid, 0 rejected** (clean clinical record)
+  - **HAIMS** (48p, scanned): 70 found → **62 valid, 8 rejected** (screening form noise)
+  - 13 total false positives eliminated vs heuristic baseline; privacy 100% all files.
+- Pulled `mistral-nemo:12b` as the 16 GB-tier model for improved baseline (in progress).
+
 ## Errors
 - Python 3.14 incompatible with spacy/pydantic v1 — resolved by using Python 3.12 `.venv`.
 - DocTR OCR on handwritten HAIMS forms produces garbled text on cursive sections — inherent limitation.
@@ -39,5 +51,7 @@
 
 ## Results
 - Full pipeline operational end-to-end on real scanned and digital PDFs.
-- Evidence quality scoring operational but all grades are F without local LLM (Ollama).
-- Next bottleneck: Ollama with appropriate model for ContextValidator + EvidenceValidator.
+- Ollama active with `mistral:7b`; LLM context filtering eliminating 13 false positives across 3 PDFs.
+- All grades still F/D — expected: Caluza In-Service Event and Nexus elements are absent from single-document runs (those elements live in STRs, C&P exams, nexus letters not yet in pipeline).
+- Chronicity calculation is document-level (not claim-level) — a known bug queued for fix.
+- Next bottleneck: logic improvements (claim-level chronicity, service dates injection, expanded snippets, lab result negation) and `mistral-nemo:12b` model upgrade for better medical reasoning.
