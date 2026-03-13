@@ -70,13 +70,18 @@
         "span_months": "int",
         "is_chronic": "bool — true if span ≥ 6 months"
       },
-      "evidence_gaps": ["string[] — actionable recommendations"]
+      "evidence_gaps": ["string[] — actionable recommendations"],
+      "page_numbers": ["string[] — source PDF page numbers where evidence found"],
+      "is_chronic": "bool — true if found in 2+ records",
+      "found_in": ["string[] — record filenames containing this claim"]
     }
   ],
+  "rejected_claims": ["same shape as claims — filtered out by ContextValidator"],
   "report_text": "string — formatted plain-text report",
   "output_paths": {
     "cleaned_text": "string — path to saved redacted text",
-    "report": "string — path to saved report"
+    "report": "string — path to saved plain-text report",
+    "html_report": "string — path to saved interactive HTML report"
   }
 }
 ```
@@ -84,3 +89,4 @@
 ## Maintenance Log
 - 2026-03-12: Initial schema defined for V1 pipeline.
 - 2026-03-13: Added EvidenceValidator fields (evidence_score, evidence_grade, caluza, chronicity, evidence_gaps).
+- 2026-03-13: Added page_numbers, is_chronic, found_in, rejected_claims, html_report output path.

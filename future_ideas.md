@@ -20,14 +20,9 @@ These are feature ideas, optimizations, and technical debt items to consider for
 ## 5. ~~Contextual Claim Validation (False Positive Reduction)~~ ✅ DONE (2026-03-13)
 - **Implemented** in `src/context_validator.py` — LLM-powered context classification (ACTIVE_DIAGNOSIS, NEGATED, FAMILY_HISTORY, QUESTIONNAIRE). Integrated as Step 4.5 in the pipeline.
 
-## 6. Precise Source Traceability & Evidence Aggregation
-- **Problem**: 
-  1. The final report simply tells the Veteran that a claim was found in "AWP" or "HAIMS" along with a single tiny text snippet. For a 150-page medical record, this makes it nearly impossible for the Veteran to go back to the original PDF and find the actual doctor's note to analyze it.
-  2. Often, a condition is mentioned multiple times in the same document or across multiple documents. Returning just the "best" snippet hides the full scope of evidence from the Veteran.
-- **Solution Options**:
-  1. **Page Number Tracking & Complete Evidence Listing**: Update PyMuPDF/DocTR to map text blocks back to PDF page numbers. Instead of returning one snippet per claim, return a list of *all* high-confidence snippets across all documents, explicitly logging the source file and page number for each (e.g., `Snippet 1: ROMERO_DREW_AWP.pdf (Page 42)`, `Snippet 2: ROMERO_HAIMS.pdf (Page 5)`).
-  2. **Section Header Parsing with Aggregation**: Implement regex to detect standard medical headers (Subjective, Objective, Assessment, Plan) above each snippet. The final report aggregates all evidence snippets by their medical section, so the Veteran can see if a condition was repeatedly logged in the "Assessment" sections versus just reported in "Family History".
-  3. **Interactive Highlighted Output (Gold Standard)**: Generate an HTML report and a modified copy of the source PDFs with all evidence snippets highlighted in yellow. The report includes hyperlinks mapping every instance directly to the exact page and highlight in the PDF.
+## 6. ~~Precise Source Traceability & Evidence Aggregation~~ ✅ PARTIALLY DONE (2026-03-13)
+- **Implemented**: Page number tracking (`page_numbers` field on claims), `[PAGE X]` marker injection in ingestion, interactive HTML report with keyword highlighting and grade filters.
+- **Remaining**: Section header parsing (SOAP notes) and PDF highlight linking are still open for a future iteration.
 
 ## 7. ~~Deep Knowledge Extraction (VBKB & Reddit)~~ ✅ DONE (2026-03-13)
 - **Implemented** crawlers for site-wide knowledge extraction and a processor to synthesize community insights.

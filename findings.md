@@ -57,6 +57,23 @@ Unified findings from disparate sources into a structured insight report:
 - **Top Growth Terms**: Identified high-frequency community terms: "100%", "Caluza", "Nexus Letter", "Private Medical Records".
 - **Nexus Strategy**: Discovered successful user patterns for "Service Connection" involving specific "at least as likely as not" phrasing in medical opinions.
 
+### Real PDF Baseline Results (No Ollama)
+**Date**: 2026-03-13
+**Conditions**: DocTR installed, Ollama NOT running (heuristic fallback only)
+
+| PDF | Pages | Text Source | Chars | Claims | Grade Distribution |
+|-----|-------|------------|-------|--------|-------------------|
+| AWP | 144 | Native (PyMuPDF) | 240K | 72 | All F (heuristic) |
+| JLV | 578 | Native (PyMuPDF) | 353K | 44 | All F (heuristic) |
+| HAIMS | 48 | OCR (DocTR) | 92K | 70 | All F (heuristic) |
+
+**Key observations**:
+- Privacy redaction: 100% across all 3 files — Presidio handles it well
+- High claim counts (44-72) are noisy — many match questionnaire/screening form text ("No asthma", "Depression Screen Negative"), not actual diagnoses
+- OCR quality on handwritten HAIMS forms is rough (garbled cursive) but still detects condition keywords
+- The bottleneck is **Ollama**, not JSL — the ContextValidator needs an LLM to filter negated/questionnaire mentions
+- Record type detection shows UNKNOWN for all 3 — header keyword check on first 1000 chars misses OCR'd headers
+
 ## Constraints
-- **OCR Fallback**: `DocTR` remains uninstalled in the primary `.venv`, requiring `.venv312` for development work.
-- **Token Efficiency**: While scraping is free, subsequent LLM synthesis must be batched to maintain cost-effectiveness.
+- **LLM Dependency**: Without Ollama running, ContextValidator and EvidenceValidator fall back to heuristics, producing high false-positive rates and all-F grades.
+- **OCR Handwriting**: DocTR handles printed text well but garbles handwritten cursive on military intake forms (HAIMS).
