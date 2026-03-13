@@ -172,7 +172,18 @@ def run_pipeline(
     report_path.write_text(report_text, encoding="utf-8")
     print(f"      Saved report → {report_path}")
 
-    # Print the report
+    # Generate interactive HTML report
+    html_report = generator.create_html_report(
+        potential_claims=scored_claims,
+        privacy_score=privacy_score,
+        record_summary=record_summary,
+        validation_results=validation_results,
+    )
+    html_path = OUTPUT_DIR / f"{base_name}_report_{timestamp}.html"
+    html_path.write_text(html_report, encoding="utf-8")
+    print(f"      Saved HTML report → {html_path}")
+
+    # Print the text report
     print("\n" + report_text)
 
     return {
@@ -187,6 +198,7 @@ def run_pipeline(
         "output_paths": {
             "cleaned_text": str(cleaned_path),
             "report": str(report_path),
+            "html_report": str(html_path),
         },
     }
 

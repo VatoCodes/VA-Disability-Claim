@@ -24,4 +24,4 @@
 - [x] Add chronicity detection across multi-year records
 - [x] Add Caluza Triangle evidence quality scoring (EvidenceValidator)
 - [x] Precise source traceability & page number tracking
-- [ ] Interactive highlighted HTML report output
+- [x] Interactive highlighted HTML report output

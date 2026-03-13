@@ -407,3 +407,71 @@ class TestReportGenerator:
         gen = VeteranReportGenerator()
         report = gen.create_report([], 100.0, {"AWP": 1})
         assert "DISCLAIMER" in report
+
+    def test_html_report_structure(self):
+        from src.report import VeteranReportGenerator
+
+        gen = VeteranReportGenerator()
+        html = gen.create_html_report([], 100.0, {"AWP": 1})
+        assert "<!DOCTYPE html>" in html
+        assert "VA Disability Potential Report" in html
+        assert "No matches found" in html
+        assert "Disclaimer" in html
+
+    def test_html_report_contains_claims(self):
+        from src.report import VeteranReportGenerator
+
+        gen = VeteranReportGenerator()
+        claims = [
+            {
+                "dc_code": "DC 6260",
+                "condition": "Tinnitus",
+                "confidence": 95,
+                "matched_keyword": "ringing",
+                "evidence_snippet": "constant ringing in both ears",
+                "common_source": "JLV/AWP",
+                "evidence_grade": "B",
+                "evidence_score": 72,
+                "page_numbers": ["2", "5"],
+                "caluza": {
+                    "current_diagnosis": {"found": True, "confidence": 80, "snippet": ""},
+                    "in_service_event": {"found": True, "confidence": 60, "snippet": ""},
+                    "medical_nexus": {"found": False, "confidence": 0, "snippet": ""},
+                },
+                "chronicity": {"dates_found": ["2019-03-15", "2020-01-10"], "span_months": 10, "is_chronic": True},
+                "evidence_gaps": ["No medical nexus found"],
+            }
+        ]
+        html = gen.create_html_report(claims, 98.5, {"HAIMS": 5})
+        assert "Tinnitus" in html
+        assert "DC 6260" in html
+        assert "<mark>ringing</mark>" in html
+        assert "2, 5" in html
+        assert "grade-b" in html
+
+    def test_html_report_privacy_fail(self):
+        from src.report import VeteranReportGenerator
+
+        gen = VeteranReportGenerator()
+        html = gen.create_html_report([], 80.0, {"AWP": 1})
+        assert "fail" in html.lower()
+        assert "JSL" in html
+
+    def test_html_report_escapes_html(self):
+        from src.report import VeteranReportGenerator
+
+        gen = VeteranReportGenerator()
+        claims = [
+            {
+                "dc_code": "DC 9999",
+                "condition": "Test <script>alert(1)</script>",
+                "confidence": 90,
+                "matched_keyword": "test",
+                "evidence_snippet": "<b>injected</b>",
+                "common_source": "AWP",
+            }
+        ]
+        html = gen.create_html_report(claims, 100.0, {"AWP": 1})
+        # The injected script/html should be escaped in claim content
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+        assert "&lt;b&gt;injected&lt;/b&gt;" in html
