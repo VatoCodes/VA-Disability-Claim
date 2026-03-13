@@ -28,21 +28,30 @@ Classify the mention into exactly one of the following categories:
 3. FAMILY_HISTORY: The condition belongs to a family member, not the patient.
 4. QUESTIONNAIRE/SCREENING: The text is part of a blank form or screening question, not a diagnosis.
 5. UNCERTAIN: The context is too ambiguous to determine.
+6. LAB_NEGATIVE: A laboratory test or diagnostic test result explicitly came back negative for this condition (e.g., "culture negative for cervicitis", "STI panel: negative", "lab results negative").
 
 Return your analysis as a valid JSON object with the following schema:
 {
-  "category": "ACTIVE_DIAGNOSIS|NEGATED|FAMILY_HISTORY|QUESTIONNAIRE|UNCERTAIN",
+  "category": "ACTIVE_DIAGNOSIS|NEGATED|FAMILY_HISTORY|QUESTIONNAIRE|UNCERTAIN|LAB_NEGATIVE",
   "reasoning": "A brief 1-sentence explanation of why"
 }
 """
 
-    def __init__(self, api_url: str = "http://localhost:11434/api/generate", model: str = "mistral:7b"):
+    def __init__(
+        self,
+        api_url: str = "http://localhost:11434/api/generate",
+        model: str = "mistral-nemo:12b",
+        service_start: str | None = None,
+        service_end: str | None = None,
+    ):
         """
         Initialize the Context Validator.
         Defaults to an Ollama local API endpoint.
         """
         self.api_url = api_url
         self.model = model
+        self.service_start = service_start
+        self.service_end = service_end
 
     def validate_claim(self, condition: str, snippet: str) -> dict:
         """
@@ -55,7 +64,14 @@ Return your analysis as a valid JSON object with the following schema:
         Returns:
             A dictionary with 'category' and 'reasoning'.
         """
-        prompt = f'CONDITION MENTIONED: "{condition}"\nTEXT SNIPPET: "{snippet}"\n'
+        service_context = ""
+        if self.service_start or self.service_end:
+            service_context = (
+                f'\nVETERAN SERVICE DATES: '
+                f'{self.service_start or "unknown"} to {self.service_end or "present"}'
+                f'\nUse these dates to help identify in-service events when classifying the context.'
+            )
+        prompt = f'CONDITION MENTIONED: "{condition}"\nTEXT SNIPPET: "{snippet}"{service_context}\n'
 
         payload = {
             "model": self.model,
@@ -110,8 +126,8 @@ Return your analysis as a valid JSON object with the following schema:
             claim["context_category"] = res["category"]
             claim["context_reasoning"] = res["reasoning"]
             
-            # Reject if it's explicitly negated, family history, or a blank questionnaire
-            if res["category"] in ["NEGATED", "FAMILY_HISTORY", "QUESTIONNAIRE", "QUESTIONNAIRE/SCREENING"]:
+            # Reject if it's explicitly negated, family history, blank questionnaire, or negative lab
+            if res["category"] in ["NEGATED", "FAMILY_HISTORY", "QUESTIONNAIRE", "QUESTIONNAIRE/SCREENING", "LAB_NEGATIVE"]:
                 rejected.append(claim)
             else:
                 # ACTIVE_DIAGNOSIS or UNCERTAIN should be kept for the Veteran to review

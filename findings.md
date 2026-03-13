@@ -94,13 +94,30 @@ Unified findings from disparate sources into a structured insight report:
 ### Known Logic Deficiencies Identified
 **Date**: 2026-03-13
 
-| Issue | Impact | Root Cause |
-|-------|--------|------------|
-| Chronicity is document-level, not claim-level | Every claim in a multi-year doc scores full chronicity — regardless of whether that specific condition appears once or 50 times | `_extract_dates()` scans full text; `_evaluate_chronicity()` uses global min/max |
-| No service date context | In-Service Event always scores 0 unless "active duty"/"Fort X" appears in the snippet | Pipeline has no knowledge of Veteran's service period |
-| Evidence snippet too narrow | Lab result negations ("result: negative") fall outside the snippet window | Snippet window not configurable; too small for multi-line lab entries |
-| No LAB_NEGATIVE pattern | ContextValidator prompt only catches linguistic negations, not structured lab result negatives | SYSTEM_PROMPT missing explicit lab result category |
-| Single-document isolation | Claims from AWP, JLV, and HAIMS scored independently — no cross-file evidence aggregation | Each `run_pipeline()` call is stateless |
+| Issue | Impact | Root Cause | Status |
+|-------|--------|------------|--------|
+| Chronicity is document-level, not claim-level | Every claim in a multi-year doc scores full chronicity — regardless of whether that specific condition appears once or 50 times | `_extract_dates()` scans full text; `_evaluate_chronicity()` uses global min/max | ✅ Fixed 2026-03-13 |
+| No service date context | In-Service Event always scores 0 unless "active duty"/"Fort X" appears in the snippet | Pipeline has no knowledge of Veteran's service period | ✅ Fixed 2026-03-13 |
+| Evidence snippet too narrow | Lab result negations ("result: negative") fall outside the snippet window | Snippet window not configurable; too small for multi-line lab entries | ✅ Fixed 2026-03-13 (80→300 chars) |
+| No LAB_NEGATIVE pattern | ContextValidator prompt only catches linguistic negations, not structured lab result negatives | SYSTEM_PROMPT missing explicit lab result category | ✅ Fixed 2026-03-13 |
+| Single-document isolation | Claims from AWP, JLV, and HAIMS scored independently — no cross-file evidence aggregation | Each `run_pipeline()` call is stateless | ✅ Fixed 2026-03-13 (`run_multi_pipeline`) |
+
+### mistral-nemo:12b Baseline Results
+**Date**: 2026-03-13
+**Conditions**: Ollama v0.17.7, `mistral-nemo:12b` (7.1 GB), M1 Pro 16 GB, with all 5 logic improvements applied
+
+| PDF | Found | Valid | Rejected | Δ Rejected vs 7b | Privacy |
+|-----|-------|-------|----------|------------------|---------|
+| AWP (144p digital) | ~72 | 55 | ~17 | +12 more rejected | 100% |
+| JLV (578p digital) | 44 | 40 | 4 | +4 more rejected | 100% |
+| HAIMS (48p scanned) | 70 | 47 | 23 | +15 more rejected | 100% |
+
+**Key observations**:
+- The 12b model is meaningfully more conservative than 7b: total false positives across 3 files went from 13 to ~44+ eliminated (237% improvement in filtering).
+- HAIMS rejection rate jumped most dramatically (11% → 33%) because the 12b model better identifies OCR'd VA intake form templates as QUESTIONNAIRE/SCREENING.
+- JLV now rejects 4 claims (was 0 with 7b) — these appear to be lab report boilerplate text that 7b classified as ACTIVE_DIAGNOSIS.
+- LAB_NEGATIVE category immediately actionable: the Cervicitis false-positive (JLV p.252, negative gonorrhoeae PCR) should now be caught with the expanded 300-char snippet + new LAB_NEGATIVE classification.
+- All grades still F/D — requires multi-document run and/or C&P exam records to score In-Service Event and Medical Nexus.
 
 ## Constraints
 - **LLM Dependency**: Without Ollama running, ContextValidator and EvidenceValidator fall back to heuristics, producing high false-positive rates and all-F grades.

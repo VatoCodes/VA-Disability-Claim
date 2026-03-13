@@ -113,7 +113,7 @@ class ClaimMapper:
     # ------------------------------------------------------------------
     @staticmethod
     def _extract_snippet(
-        text: str, keyword: str, context_chars: int = 80
+        text: str, keyword: str, context_chars: int = 300
     ) -> tuple[str, str]:
         """Return the sentence or surrounding text where the keyword appears, and the page number."""
         pattern = re.compile(re.escape(keyword), re.IGNORECASE)

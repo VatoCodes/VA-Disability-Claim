@@ -94,10 +94,14 @@ Return your analysis as a valid JSON object:
     def __init__(
         self,
         api_url: str = "http://localhost:11434/api/generate",
-        model: str = "mistral:7b",
+        model: str = "mistral-nemo:12b",
+        service_start: str | None = None,
+        service_end: str | None = None,
     ):
         self.api_url = api_url
         self.model = model
+        self.service_start = service_start
+        self.service_end = service_end
 
     # ------------------------------------------------------------------
     # Public API
@@ -116,9 +120,6 @@ Return your analysis as a valid JSON object:
             Same list with added fields: evidence_score, evidence_grade,
             caluza, chronicity, evidence_gaps.
         """
-        # Extract all dates from the full text once
-        all_dates = self._extract_dates(full_text)
-
         for claim in claims:
             # --- Caluza Triangle (LLM) ---
             caluza = self._evaluate_caluza(
@@ -126,8 +127,11 @@ Return your analysis as a valid JSON object:
                 claim.get("evidence_snippet", ""),
             )
 
-            # --- Chronicity (Date Analysis) ---
-            chronicity = self._evaluate_chronicity(all_dates)
+            # --- Chronicity (Date Analysis scoped to ±500 chars around condition mention) ---
+            keyword = claim.get("matched_keyword") or claim.get("condition", "")
+            claim_window = self._extract_claim_window(full_text, keyword, window=500)
+            claim_dates = self._extract_dates(claim_window)
+            chronicity = self._evaluate_chronicity(claim_dates)
 
             # --- Compute composite score ---
             diag_score = caluza["current_diagnosis"]["confidence"] if caluza["current_diagnosis"]["found"] else 0
@@ -180,9 +184,17 @@ Return your analysis as a valid JSON object:
     # ------------------------------------------------------------------
     def _evaluate_caluza(self, condition: str, snippet: str) -> dict:
         """Query the local LLM to evaluate the Caluza Triangle elements."""
+        service_context = ""
+        if self.service_start or self.service_end:
+            service_context = (
+                f'\nVETERAN SERVICE DATES: '
+                f'{self.service_start or "unknown"} to {self.service_end or "present"}'
+                f'\nDates within this range should be treated as potential in-service events.'
+            )
         prompt = (
             f'CONDITION: "{condition}"\n'
             f'MEDICAL TEXT SNIPPET:\n"""\n{snippet}\n"""\n'
+            f'{service_context}'
         )
 
         payload = {
@@ -199,7 +211,7 @@ Return your analysis as a valid JSON object:
                 data=json.dumps(payload).encode("utf-8"),
                 headers={"Content-Type": "application/json"},
             )
-            with urllib.request.urlopen(req, timeout=30) as response:
+            with urllib.request.urlopen(req, timeout=60) as response:
                 result = json.loads(response.read().decode("utf-8"))
 
                 if "response" in result:
@@ -283,6 +295,21 @@ Return your analysis as a valid JSON object:
     # ------------------------------------------------------------------
     # Chronicity — Date extraction and span analysis
     # ------------------------------------------------------------------
+    def _extract_claim_window(self, text: str, keyword: str, window: int = 500) -> str:
+        """
+        Return text within ±window chars of the first occurrence of keyword.
+        Returns empty string if keyword is not found.
+        """
+        if not keyword:
+            return text
+        pattern = re.compile(re.escape(keyword), re.IGNORECASE)
+        match = pattern.search(text)
+        if not match:
+            return ""
+        start = max(0, match.start() - window)
+        end = min(len(text), match.end() + window)
+        return text[start:end]
+
     def _extract_dates(self, text: str) -> list[datetime]:
         """Extract all recognizable dates from the clinical text."""
         dates = []

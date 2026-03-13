@@ -28,16 +28,14 @@ These are feature ideas, optimizations, and technical debt items to consider for
 - **Implemented** crawlers for site-wide knowledge extraction and a processor to synthesize community insights.
 
 ## 9. Tiered Model Support (Hardware-Aware Defaults)
-- **Problem**: The pipeline currently hardcodes `mistral:7b` as the default model. Veterans on 8 GB machines can run this fine, but 16 GB+ users could get significantly better medical reasoning from `mistral-nemo:12b` without any manual config.
+- **Problem**: The pipeline now defaults to `mistral-nemo:12b`. Veterans on 8 GB machines need to manually switch back to `mistral:7b`.
 - **Solution**: Add a `--model` CLI flag with auto-detection logic: check available RAM at startup and suggest the appropriate tier (8 GB → mistral:7b, 16 GB → mistral-nemo:12b, 32 GB+ → llama3.1:8b or similar). Document the tiers in README.
 
-## 10. Service Period Context Injection
-- **Problem**: The pipeline has no knowledge of the Veteran's service dates, so In-Service Event always scores 0 unless military keywords appear in the same snippet as the condition.
-- **Solution**: Add `--service-start` and `--service-end` CLI flags. Inject these into both the ContextValidator and EvidenceValidator LLM prompts so the model can reason: "this 2013 acne note falls within the 2011–2015 service window → IS an in-service event."
+## ~~10. Service Period Context Injection~~ ✅ DONE (2026-03-13)
+- **Implemented** in `src/context_validator.py` and `src/evidence_validator.py` — `service_start`/`service_end` params injected into LLM prompts. Exposed as `--service-start` / `--service-end` CLI flags in `main_orchestrator.py`.
 
-## 11. Multi-Document Aggregated Pipeline Run
-- **Problem**: Each `run_pipeline()` call is stateless. A diagnosis in JLV, an in-service event in AWP, and a nexus in a C&P exam are scored as three isolated, incomplete claims instead of one strong composite claim.
-- **Solution**: Build a `run_multi_pipeline()` entry point that accepts a list of PDFs, merges claims by DC code across files, and produces a unified Caluza score. The `found_in` and `is_chronic` fields in the schema are already designed for this.
+## ~~11. Multi-Document Aggregated Pipeline Run~~ ✅ DONE (2026-03-13)
+- **Implemented** as `run_multi_pipeline(pdf_paths, ...)` in `src/main_orchestrator.py`. Extracts and redacts each PDF, builds combined `{filename: text}` records dict, passes to `ClaimMapper.find_potential_claims()` for cross-file claim merging by DC code. Cross-file `is_chronic=True` assigned for conditions found in 2+ documents. Evidence scored against combined text.
 
 ## 8. Automated Keyword Injection
 - **Problem**: We have the "Top Growth Terms" from Reddit but they haven't been automatically injected into `va_master_list.json` yet.

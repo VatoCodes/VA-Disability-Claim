@@ -294,12 +294,19 @@ class TestScoreClaims:
         result = validator.score_claims([], "Some text")
         assert result == []
 
-    def test_adds_evidence_fields(self, validator, sample_claim_strong, text_with_dates):
+    def test_adds_evidence_fields(self, validator, sample_claim_strong):
         """Ensure all expected fields are added to claim dicts."""
         # Use heuristic fallback (no LLM)
         validator.api_url = "http://localhost:99999/api/generate"
+        # Text includes matched_keyword "ringing" near the dates so scoped
+        # chronicity (±500 chars) captures them correctly.
+        text_with_keyword_and_dates = (
+            "Visit date: 03/15/2019 — ringing in ears noted.\n"
+            "Follow-up: 11/22/2020 — ringing in ears persists, audiologist ordered.\n"
+            "Referral: 01/10/2021 — ringing confirmed at tinnitus consultation.\n"
+        )
         claims = [sample_claim_strong]
-        result = validator.score_claims(claims, text_with_dates)
+        result = validator.score_claims(claims, text_with_keyword_and_dates)
 
         assert len(result) == 1
         claim = result[0]
@@ -322,3 +329,59 @@ class TestScoreClaims:
         assert claim["evidence_score"] < 50
         assert claim["evidence_grade"] in ("D", "F")
         assert len(claim["evidence_gaps"]) > 0
+
+
+# ======================================================================
+# Test: Claim-level chronicity (scoped ±500 char window)
+# ======================================================================
+class TestClaimLevelChronicity:
+    def test_extract_claim_window_found(self, validator):
+        text = "Some prefix text. Patient has tinnitus. Some suffix text."
+        window = validator._extract_claim_window(text, "tinnitus", window=50)
+        assert "tinnitus" in window
+
+    def test_extract_claim_window_not_found(self, validator):
+        window = validator._extract_claim_window("no keyword here", "missing", window=500)
+        assert window == ""
+
+    def test_extract_claim_window_empty_keyword(self, validator):
+        text = "Some text"
+        window = validator._extract_claim_window(text, "", window=500)
+        assert window == text
+
+    def test_scoped_window_excludes_distant_dates(self, validator):
+        """Dates outside ±500 chars of the keyword should not affect chronicity."""
+        # 300 "x " tokens ≈ 600 chars of padding on each side
+        padding = "x " * 300
+        text = f"Visit 01/01/2010. {padding}tinnitus mentioned here.{padding}Follow-up 01/01/2020."
+        window = validator._extract_claim_window(text, "tinnitus", window=500)
+        dates = validator._extract_dates(window)
+        # Neither 2010 nor 2020 dates should be inside the ±500 char window
+        assert all(d.year not in (2010, 2020) for d in dates)
+
+    def test_scoped_window_includes_nearby_dates(self, validator):
+        """Dates within ±500 chars of the keyword should be captured."""
+        text = "Visit 03/15/2019. Diagnosed with tinnitus. Follow-up 01/01/2020."
+        window = validator._extract_claim_window(text, "tinnitus", window=500)
+        dates = validator._extract_dates(window)
+        assert len(dates) >= 2
+
+    def test_score_claims_uses_scoped_chronicity(self, validator):
+        """score_claims should assign chronicity based on nearby dates only."""
+        validator.api_url = "http://localhost:99999/api/generate"
+        padding = "x " * 300
+        # Dates far from "tinnitus" keyword
+        full_text = f"Visit 01/01/2010. {padding}Tinnitus here.{padding}Follow-up 01/01/2020."
+        claim = {
+            "dc_code": "DC 6260",
+            "condition": "Tinnitus",
+            "confidence": 90,
+            "matched_keyword": "tinnitus",
+            "evidence_snippet": "Tinnitus here.",
+            "common_source": "AWP",
+            "is_chronic": False,
+            "found_in": ["AWP"],
+        }
+        result = validator.score_claims([claim], full_text)
+        # Scoped window should find no dates → not chronic
+        assert result[0]["chronicity"]["is_chronic"] is False

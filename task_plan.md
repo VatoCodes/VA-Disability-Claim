@@ -15,7 +15,7 @@
 ## Checklists
 - [x] Answer 5 Discovery Questions
 - [x] Define Payload Shape
-- [x] Unit tests passing (72/72)
+- [x] Unit tests passing (80/80)
 
 ## Next Steps
 - [x] Deploy with Python 3.12 for full Presidio/spacy compatibility (.venv312)
@@ -29,9 +29,12 @@
 - [x] Automated knowledge insight processing
 - [x] Install Ollama + mistral:7b and establish LLM-active baseline
 - [x] Fix TimeoutError crash when Ollama is under concurrent load
-- [ ] Pull mistral-nemo:12b and re-baseline with 16GB model
-- [ ] Fix chronicity to be claim-level (date extraction within ±N chars of condition mention)
-- [ ] Add `--service-start` / `--service-end` CLI flags and inject into LLM prompts for in-service event detection
-- [ ] Expand evidence snippet window for ContextValidator and EvidenceValidator
-- [ ] Add LAB_NEGATIVE category to ContextValidator prompt to catch negative lab results
-- [ ] Multi-document pipeline run (aggregate all 3 PDFs simultaneously for cross-file Caluza scoring)
+- [x] Pull mistral-nemo:12b and re-baseline with 16GB model
+- [x] Fix chronicity to be claim-level (date extraction within ±500 chars of condition mention)
+- [x] Add `--service-start` / `--service-end` CLI flags and inject into LLM prompts for in-service event detection
+- [x] Expand evidence snippet window (80 → 300 chars) for ClaimMapper
+- [x] Add LAB_NEGATIVE category to ContextValidator prompt to catch negative lab results
+- [x] Multi-document pipeline run — `run_multi_pipeline()` with cross-file Caluza scoring
+- [ ] Run `run_multi_pipeline` across AWP + JLV + HAIMS for first cross-file Caluza baseline
+- [ ] Implement JSL container integration
+- [ ] Tiered model support / `--model` CLI flag with RAM auto-detection

@@ -46,6 +46,8 @@ def run_pipeline(
     master_list: str | None = None,
     redaction_engine: str = "presidio",
     fuzzy_threshold: int = 85,
+    service_start: str | None = None,
+    service_end: str | None = None,
 ) -> dict:
     """
     Execute the full claims analysis pipeline.
@@ -56,6 +58,8 @@ def run_pipeline(
         master_list:       Path to va_master_list.json (defaults to config/).
         redaction_engine:  "presidio" or "jsl".
         fuzzy_threshold:   Minimum fuzzy-match confidence (0–100).
+        service_start:     Veteran's military service start date (e.g. "1998-06-01").
+        service_end:       Veteran's military service end date (e.g. "2010-09-30").
 
     Returns:
         Dict with keys: raw_text, redacted_text, record_type,
@@ -136,7 +140,7 @@ def run_pipeline(
     # Step 4.5 — Contextual Claim Validation (LLM)
     # ------------------------------------------------------------------
     print("\n[4.5/5] Validating claim context via Local LLM...")
-    validator_llm = ContextValidator()
+    validator_llm = ContextValidator(service_start=service_start, service_end=service_end)
     valid_claims, rejected_claims = validator_llm.filter_claims(claims)
     
     print(f"      Kept {len(valid_claims)} valid claim(s).")
@@ -148,7 +152,7 @@ def run_pipeline(
     # ------------------------------------------------------------------
     print("\n[4.75/5] Scoring evidence quality (Caluza Triangle)...")
     from src.evidence_validator import EvidenceValidator
-    evidence_validator = EvidenceValidator()
+    evidence_validator = EvidenceValidator(service_start=service_start, service_end=service_end)
     scored_claims = evidence_validator.score_claims(valid_claims, redacted_text)
 
     strong = sum(1 for c in scored_claims if c.get("evidence_grade") in ("A", "B"))
@@ -204,6 +208,154 @@ def run_pipeline(
 
 
 # ======================================================================
+# Multi-document pipeline
+# ======================================================================
+def run_multi_pipeline(
+    pdf_paths: list[str],
+    truth_file: str | None = None,
+    master_list: str | None = None,
+    redaction_engine: str = "presidio",
+    fuzzy_threshold: int = 85,
+    service_start: str | None = None,
+    service_end: str | None = None,
+) -> dict:
+    """
+    Run the full pipeline across multiple PDFs, merging claims by DC code
+    and producing cross-file Caluza scoring.
+
+    Args:
+        pdf_paths:       List of paths to medical PDFs.
+        truth_file:      Path to ground-truth PII JSON (optional).
+        master_list:     Path to va_master_list.json (defaults to config/).
+        redaction_engine: "presidio" or "jsl".
+        fuzzy_threshold: Minimum fuzzy-match confidence (0–100).
+        service_start:   Veteran's service start date (e.g. "1998-06-01").
+        service_end:     Veteran's service end date (e.g. "2010-09-30").
+
+    Returns:
+        Dict with merged claims, combined redacted text, and output paths.
+    """
+    from src.evidence_validator import EvidenceValidator
+
+    master_list = Path(master_list or DEFAULT_MASTER_LIST)
+    truth_file_path = Path(truth_file) if truth_file else DEFAULT_TRUTH_FILE
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+    # ------------------------------------------------------------------
+    # Step 1 — Extract and redact each PDF; build records dict
+    # ------------------------------------------------------------------
+    records: dict[str, str] = {}
+    record_summary: dict[str, int] = {}
+    all_raw_texts: list[str] = []
+    privacy_score = 100.0
+    validation_results: dict = {"passed": [], "failed": [], "warnings": []}
+
+    print(f"\n[MULTI] Processing {len(pdf_paths)} PDF(s)...")
+    for pdf_path in pdf_paths:
+        base_name = Path(pdf_path).stem
+        print(f"\n  → {base_name}")
+
+        ingestion = RecordIngestionManager()
+        raw_text, record_type = ingestion.process_document(pdf_path)
+        all_raw_texts.append(raw_text)
+        print(f"     Record type: {record_type} | {len(raw_text)} chars")
+
+        redactor = RedactionWrapper(engine=redaction_engine)
+        redacted_text = redactor.redact(raw_text)
+
+        cleaned_path = PROCESSED_DIR / f"{base_name}_cleaned_{timestamp}.txt"
+        cleaned_path.write_text(redacted_text, encoding="utf-8")
+
+        record_key = f"{base_name} ({record_type})"
+        records[record_key] = redacted_text
+        record_summary[record_type] = record_summary.get(record_type, 0) + 1
+
+        # Privacy validation (use first truth file found)
+        if truth_file_path.is_file():
+            validator = MilitaryRedactionValidator()
+            vr, ps = validator.validate(raw_text, redacted_text, truth_file_path)
+            # Take the minimum privacy score across all documents
+            if ps < privacy_score:
+                privacy_score = ps
+                validation_results = vr
+
+    # ------------------------------------------------------------------
+    # Step 2 — Clinical Mapping (across all records at once)
+    # ------------------------------------------------------------------
+    print(f"\n[MULTI] Mapping claims across all {len(records)} record(s)...")
+    mapper = ClaimMapper(master_list)
+    claims = mapper.find_potential_claims(records, threshold=fuzzy_threshold)
+    print(f"  Found {len(claims)} unique claim(s) across all documents.")
+    cross_file = sum(1 for c in claims if c.get("is_chronic", False))
+    if cross_file:
+        print(f"  {cross_file} claim(s) appear in 2+ documents (cross-file chronicity).")
+
+    # ------------------------------------------------------------------
+    # Step 3 — LLM Context Validation
+    # ------------------------------------------------------------------
+    print("\n[MULTI] Validating claim context via LLM...")
+    validator_llm = ContextValidator(service_start=service_start, service_end=service_end)
+    valid_claims, rejected_claims = validator_llm.filter_claims(claims)
+    print(f"  Kept {len(valid_claims)} | Rejected {len(rejected_claims)}")
+
+    # ------------------------------------------------------------------
+    # Step 4 — Evidence Scoring with combined text
+    # ------------------------------------------------------------------
+    print("\n[MULTI] Scoring evidence quality (Caluza Triangle)...")
+    combined_text = "\n\n".join(records.values())
+    evidence_validator = EvidenceValidator(
+        service_start=service_start, service_end=service_end
+    )
+    scored_claims = evidence_validator.score_claims(valid_claims, combined_text)
+    strong = sum(1 for c in scored_claims if c.get("evidence_grade") in ("A", "B"))
+    print(f"  Strong evidence (A/B): {strong} / {len(scored_claims)}")
+
+    # ------------------------------------------------------------------
+    # Step 5 — Report Generation
+    # ------------------------------------------------------------------
+    print("\n[MULTI] Generating combined report...")
+    generator = VeteranReportGenerator()
+    report_text = generator.create_report(
+        potential_claims=scored_claims,
+        privacy_score=privacy_score,
+        record_summary=record_summary,
+        validation_results=validation_results,
+    )
+    html_report = generator.create_html_report(
+        potential_claims=scored_claims,
+        privacy_score=privacy_score,
+        record_summary=record_summary,
+        validation_results=validation_results,
+    )
+
+    report_path = OUTPUT_DIR / f"multi_report_{timestamp}.txt"
+    html_path = OUTPUT_DIR / f"multi_report_{timestamp}.html"
+    report_path.write_text(report_text, encoding="utf-8")
+    html_path.write_text(html_report, encoding="utf-8")
+    print(f"  Saved report → {report_path}")
+    print(f"  Saved HTML   → {html_path}")
+    print("\n" + report_text)
+
+    return {
+        "redacted_texts": records,
+        "record_summary": record_summary,
+        "privacy_score": privacy_score,
+        "validation_results": validation_results,
+        "claims": scored_claims,
+        "rejected_claims": rejected_claims,
+        "report_text": report_text,
+        "output_paths": {
+            "report": str(report_path),
+            "html_report": str(html_path),
+        },
+    }
+
+
+# ======================================================================
 # CLI entry point
 # ======================================================================
 def main():
@@ -240,6 +392,16 @@ Examples:
         default=85,
         help="Fuzzy-match confidence threshold (0–100). Default: 85",
     )
+    parser.add_argument(
+        "--service-start",
+        default=None,
+        help="Veteran's service start date (e.g. 1998-06-01). Improves in-service event detection.",
+    )
+    parser.add_argument(
+        "--service-end",
+        default=None,
+        help="Veteran's service end date (e.g. 2010-09-30). Improves in-service event detection.",
+    )
 
     args = parser.parse_args()
 
@@ -253,6 +415,8 @@ Examples:
         master_list=args.master_list,
         redaction_engine=args.engine,
         fuzzy_threshold=args.threshold,
+        service_start=args.service_start,
+        service_end=args.service_end,
     )
 
 
