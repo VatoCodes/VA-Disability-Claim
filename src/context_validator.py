@@ -11,6 +11,7 @@ import json
 import urllib.request
 import urllib.error
 import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,7 @@ Return your analysis as a valid JSON object with the following schema:
                 data=json.dumps(payload).encode('utf-8'),
                 headers={'Content-Type': 'application/json'}
             )
-            with urllib.request.urlopen(req, timeout=60) as response:
+            with urllib.request.urlopen(req, timeout=120) as response:
                 result = json.loads(response.read().decode('utf-8'))
                 
                 # The response 'response' field contains the generated JSON string
@@ -108,29 +109,38 @@ Return your analysis as a valid JSON object with the following schema:
                 "reasoning": f"LLM Unreachable ({e}). Assumed active to prevent false negatives."
             }
 
-    def filter_claims(self, claims: list[dict]) -> tuple[list[dict], list[dict]]:
+    def filter_claims(self, claims: list[dict], max_workers: int = 2) -> tuple[list[dict], list[dict]]:
         """
         Iterate over fuzzy-matched claims and validate them via LLM.
-        
+        LLM calls are executed concurrently using a thread pool.
+
         Returns:
             (valid_claims, rejected_claims)
         """
-        valid = []
-        rejected = []
-        
-        for claim in claims:
-            # We pass the aggregated snippet to the LLM to evaluate the overall context
+        if not claims:
+            return [], []
+
+        def _validate_one(claim: dict) -> dict:
             res = self.validate_claim(claim["condition"], claim["evidence_snippet"])
-            
-            # Save the LLM's opinion onto the claim dictionary
             claim["context_category"] = res["category"]
             claim["context_reasoning"] = res["reasoning"]
-            
-            # Reject if it's explicitly negated, family history, blank questionnaire, or negative lab
-            if res["category"] in ["NEGATED", "FAMILY_HISTORY", "QUESTIONNAIRE", "QUESTIONNAIRE/SCREENING", "LAB_NEGATIVE"]:
+            return claim
+
+        workers = min(max_workers, len(claims))
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            futures = {executor.submit(_validate_one, claim): i for i, claim in enumerate(claims)}
+            results = [None] * len(claims)
+            for future in as_completed(futures):
+                idx = futures[future]
+                results[idx] = future.result()
+
+        valid = []
+        rejected = []
+        reject_categories = {"NEGATED", "FAMILY_HISTORY", "QUESTIONNAIRE", "QUESTIONNAIRE/SCREENING", "LAB_NEGATIVE"}
+        for claim in results:
+            if claim["context_category"] in reject_categories:
                 rejected.append(claim)
             else:
-                # ACTIVE_DIAGNOSIS or UNCERTAIN should be kept for the Veteran to review
                 valid.append(claim)
-                
+
         return valid, rejected

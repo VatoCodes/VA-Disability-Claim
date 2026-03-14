@@ -16,6 +16,7 @@ import re
 import logging
 import urllib.request
 import urllib.error
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from collections import defaultdict
 
@@ -107,33 +108,38 @@ Return your analysis as a valid JSON object:
     # Public API
     # ------------------------------------------------------------------
     def score_claims(
-        self, claims: list[dict], full_text: str
+        self, claims: list[dict], full_text: str, max_workers: int = 2
     ) -> list[dict]:
         """
         Score each claim for evidence quality.
+        Caluza LLM calls are executed concurrently; chronicity is pure computation.
 
         Args:
             claims: List of claim dicts from ContextValidator (valid claims).
             full_text: The full redacted clinical text for date extraction.
+            max_workers: Max concurrent LLM threads.
 
         Returns:
             Same list with added fields: evidence_score, evidence_grade,
             caluza, chronicity, evidence_gaps.
         """
-        for claim in claims:
+        if not claims:
+            return claims
+
+        def _score_one(claim: dict) -> dict:
             # --- Caluza Triangle (LLM) ---
             caluza = self._evaluate_caluza(
                 claim.get("condition", ""),
                 claim.get("evidence_snippet", ""),
             )
 
-            # --- Chronicity (Date Analysis scoped to ±500 chars around condition mention) ---
+            # --- Chronicity (pure computation — no LLM needed) ---
             keyword = claim.get("matched_keyword") or claim.get("condition", "")
             claim_window = self._extract_claim_window(full_text, keyword, window=500)
             claim_dates = self._extract_dates(claim_window)
             chronicity = self._evaluate_chronicity(claim_dates)
 
-            # --- Compute composite score ---
+            # --- Composite score ---
             diag_score = caluza["current_diagnosis"]["confidence"] if caluza["current_diagnosis"]["found"] else 0
             service_score = caluza["in_service_event"]["confidence"] if caluza["in_service_event"]["found"] else 0
             nexus_score = caluza["medical_nexus"]["confidence"] if caluza["medical_nexus"]["found"] else 0
@@ -149,14 +155,8 @@ Return your analysis as a valid JSON object:
                 + chrono_score * self.WEIGHT_CHRONICITY
             )
 
-            evidence_grade = self._score_to_grade(evidence_score)
-
-            # --- Evidence gaps ---
-            gaps = self._identify_gaps(caluza, chronicity)
-
-            # --- Attach to claim ---
             claim["evidence_score"] = evidence_score
-            claim["evidence_grade"] = evidence_grade
+            claim["evidence_grade"] = self._score_to_grade(evidence_score)
             claim["caluza"] = {
                 "current_diagnosis": {
                     "found": caluza["current_diagnosis"]["found"],
@@ -175,9 +175,18 @@ Return your analysis as a valid JSON object:
                 },
             }
             claim["chronicity"] = chronicity
-            claim["evidence_gaps"] = gaps
+            claim["evidence_gaps"] = self._identify_gaps(caluza, chronicity)
+            return claim
 
-        return claims
+        workers = min(max_workers, len(claims))
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            futures = {executor.submit(_score_one, claim): i for i, claim in enumerate(claims)}
+            results = [None] * len(claims)
+            for future in as_completed(futures):
+                idx = futures[future]
+                results[idx] = future.result()
+
+        return results
 
     # ------------------------------------------------------------------
     # Caluza Triangle — LLM evaluation
@@ -211,7 +220,7 @@ Return your analysis as a valid JSON object:
                 data=json.dumps(payload).encode("utf-8"),
                 headers={"Content-Type": "application/json"},
             )
-            with urllib.request.urlopen(req, timeout=60) as response:
+            with urllib.request.urlopen(req, timeout=120) as response:
                 result = json.loads(response.read().decode("utf-8"))
 
                 if "response" in result:
