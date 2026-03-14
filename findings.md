@@ -119,7 +119,43 @@ Unified findings from disparate sources into a structured insight report:
 - LAB_NEGATIVE category immediately actionable: the Cervicitis false-positive (JLV p.252, negative gonorrhoeae PCR) should now be caught with the expanded 300-char snippet + new LAB_NEGATIVE classification.
 - All grades still F/D — requires multi-document run and/or C&P exam records to score In-Service Event and Medical Nexus.
 
+### First Multi-Document Cross-File Baseline
+**Date**: 2026-03-13
+**Conditions**: Ollama v0.17.7, `mistral-nemo:12b`, M1 Pro 16 GB, `max_workers=2`, `timeout=120s`, `service_start=1998-06-01`, `service_end=2010-09-30`
+
+| Metric | Value |
+|--------|-------|
+| Unique claims | 103 |
+| Cross-file (2+ docs) | 62 |
+| Context-rejected | 27 |
+| Valid scored | 76 |
+| A/B grades | **0** |
+| D grades | 6 |
+| F grades | 70 |
+
+**Top D-grade claims:**
+
+| Claim | DC | Score | Diag | Service | Nexus | Files |
+|-------|----|-------|------|---------|-------|-------|
+| Lumbosacral Strain [CHRONIC] | 5237 | D(53) | ✓ 95% | ✓ 80% | ✗ | AWP+JLV+HAIMS |
+| Calculi of the Kidney | 7508 | D(53) | ✓ 95% | ✓ 80% | ✗ | AWP+HAIMS |
+| Traumatic Arthritis | 5010 | D(53) | ✓ 95% | ✓ 80% | ✗ | HAIMS |
+| Achalasia [CHRONIC] | 7204 | D(47) | ✓ 80% | ✓ 75% | ✗ | AWP+JLV+HAIMS |
+| Tinnitus [CHRONIC] | 6260 | D(47) | ✓ 85% | ✓ 70% | ✗ | AWP+JLV+HAIMS |
+
+**Key observations:**
+- Cross-file evidence aggregation is working — 62/103 claims flagged across 2+ documents, [CHRONIC] tags applied correctly.
+- Medical Nexus is absent from all scored claims. "At least as likely as not" language does not appear in the 300-char snippet window around matched keywords — it is written in C&P exam narratives and DBQ forms, not in encounter notes.
+- Parallelization pitfall discovered: with `max_workers=8` and `timeout=60s`, Ollama's queue backed up (request 8 waited 7×30s=210s), causing mass timeouts → heuristic fallback → all-F grades. Fixed by setting `max_workers=2` and `timeout=120s`.
+
+### Ollama Concurrency Limits (M1 Pro 16 GB, mistral-nemo:12b)
+- Ollama processes **1 inference at a time** for 12B models on M1 Pro 16 GB.
+- `max_workers > 2` causes queue backup that exceeds the HTTP timeout → fallback to heuristics → all-F grades.
+- `max_workers=2, timeout=120s` is the safe operating point: thread 2 waits at most 1 inference time in queue (~30s) + processes in ~30s = 60s < 120s.
+- Total LLM time is `N × inference_time` regardless of `max_workers` (Ollama serializes anyway). Parallelism saves only Python-level thread-scheduling overhead.
+
 ## Constraints
 - **LLM Dependency**: Without Ollama running, ContextValidator and EvidenceValidator fall back to heuristics, producing high false-positive rates and all-F grades.
 - **OCR Handwriting**: DocTR handles printed text well but garbles handwritten cursive on military intake forms (HAIMS).
-- **Caluza Triangle Single-Doc Limitation**: In-Service Event and Medical Nexus scores will always be 0 on clinical records alone. Multi-document runs and/or service date injection are required to score these elements.
+- **Caluza Triangle — Nexus Gap**: Current Diagnosis and In-Service Event are consistently found via service-date injection and keyword matching. Medical Nexus ("at least as likely as not") is lexically absent from encounter notes — it requires C&P exam reports or DBQ forms not yet in the pipeline.
+- **Ollama Concurrency**: Single-threaded inference on M1 Pro 16 GB with 12B models; `max_workers > 2` with `timeout=60s` causes mass timeouts.

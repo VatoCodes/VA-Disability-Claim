@@ -35,6 +35,8 @@
 - [x] Expand evidence snippet window (80 → 300 chars) for ClaimMapper
 - [x] Add LAB_NEGATIVE category to ContextValidator prompt to catch negative lab results
 - [x] Multi-document pipeline run — `run_multi_pipeline()` with cross-file Caluza scoring
-- [ ] Run `run_multi_pipeline` across AWP + JLV + HAIMS for first cross-file Caluza baseline
+- [x] Run `run_multi_pipeline` across AWP + JLV + HAIMS for first cross-file Caluza baseline
+- [x] Parallelize LLM calls in `filter_claims()` and `score_claims()` with `ThreadPoolExecutor`
+- [ ] Nexus search pass — wider window or C&P-targeted second LLM call to lift D grades to A/B
 - [ ] Implement JSL container integration
 - [ ] Tiered model support / `--model` CLI flag with RAM auto-detection

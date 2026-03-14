@@ -34,6 +34,10 @@ These are feature ideas, optimizations, and technical debt items to consider for
 ## ~~10. Service Period Context Injection~~ ✅ DONE (2026-03-13)
 - **Implemented** in `src/context_validator.py` and `src/evidence_validator.py` — `service_start`/`service_end` params injected into LLM prompts. Exposed as `--service-start` / `--service-end` CLI flags in `main_orchestrator.py`.
 
+## 12. Dedicated Nexus Search Pass
+- **Problem**: Medical Nexus is missing from all scored claims. The 300-char snippet window around matched keywords only captures encounter note text — "at least as likely as not" nexus language appears in C&P exam narratives and DBQ forms, not in the same paragraph as the condition keyword.
+- **Solution**: After the initial `ClaimMapper` pass, run a second targeted search across the full document text for known nexus phrases ("at least as likely as not", "due to service", "secondary to", "nexus", "service-connected"). Associate any nexus hits with the nearest condition keyword and inject the nexus snippet into that claim's `evidence_snippet` before `EvidenceValidator` runs. This should lift the top D-grade claims (Lumbosacral Strain, Tinnitus, Kidney Stones) to B or A.
+
 ## ~~11. Multi-Document Aggregated Pipeline Run~~ ✅ DONE (2026-03-13)
 - **Implemented** as `run_multi_pipeline(pdf_paths, ...)` in `src/main_orchestrator.py`. Extracts and redacts each PDF, builds combined `{filename: text}` records dict, passes to `ClaimMapper.find_potential_claims()` for cross-file claim merging by DC code. Cross-file `is_chronic=True` assigned for conditions found in 2+ documents. Evidence scored against combined text.
 

@@ -86,13 +86,18 @@
 }
 ```
 
-## Pipeline Input — Planned Extensions
-The following CLI flags are planned but not yet implemented:
+## Pipeline Input — Extended (Implemented)
 ```json
 {
-  "service_start": "string | null — Veteran service start date (YYYY-MM-DD), enables in-service event detection",
-  "service_end":   "string | null — Veteran service end date (YYYY-MM-DD)",
-  "model":         "string — Ollama model override (default: mistral:7b; recommended 16GB: mistral-nemo:12b)"
+  "service_start": "string | null — Veteran service start date (YYYY-MM-DD), injected into ContextValidator + EvidenceValidator LLM prompts for in-service event detection",
+  "service_end":   "string | null — Veteran service end date (YYYY-MM-DD)"
+}
+```
+
+## Pipeline Input — Planned Extensions
+```json
+{
+  "model": "string — Ollama model override (default: mistral-nemo:12b; 8GB fallback: mistral:7b)"
 }
 ```
 
@@ -100,4 +105,5 @@ The following CLI flags are planned but not yet implemented:
 - 2026-03-12: Initial schema defined for V1 pipeline.
 - 2026-03-13: Added EvidenceValidator fields (evidence_score, evidence_grade, caluza, chronicity, evidence_gaps).
 - 2026-03-13: Added page_numbers, is_chronic, found_in, rejected_claims, html_report output path.
-- 2026-03-13: Noted chronicity.dates_found is currently document-level (known bug — fix: scope to claim-level window). Noted in_service_event requires service_start/service_end injection to score correctly.
+- 2026-03-13: chronicity.dates_found scoped to ±500 char claim window (was document-level). service_start/service_end implemented and injected into LLM prompts.
+- 2026-03-13: filter_claims() and score_claims() parallelized with ThreadPoolExecutor(max_workers=2, timeout=120s). Ollama concurrency limit on M1 Pro 16 GB with 12B model is effectively 1 inference/request; max_workers=2 is the safe ceiling.
