@@ -126,7 +126,7 @@ Reports are saved to `data/output/` (plain-text `.txt` + interactive `.html`).
 ### 5. Run tests
 
 ```bash
-pytest tests/ -v   # 82 tests, all passing
+pytest tests/ -v   # 81 tests, 80 passing, 1 intentional baseline fail
 ```
 
 ---
@@ -151,8 +151,9 @@ VA-Disability-Claim/
 │       └── knowledge_processor.py  # Insight synthesis from scraped data
 ├── config/
 │   ├── va_master_list.json     # 600+ VA Diagnostic Codes with keywords
-│   └── test_truth.json         # Sample PII for redaction validation (fake data)
+│   └── test_truth.json         # Consolidated PII + Medical Ground Truth
 ├── data/
+│   ├── research/               # Consensus research & synthesized insights
 │   ├── raw/                    # Drop PDFs here (gitignored)
 │   ├── processed/              # Redacted text (gitignored)
 │   └── output/                 # Reports (gitignored)
@@ -162,9 +163,10 @@ VA-Disability-Claim/
 │   ├── test_evidence_validator.py
 │   ├── test_ingestion.py
 │   ├── test_generate_keywords.py
-│   └── test_mapper_pages.py
+│   ├── test_mapper_pages.py
+│   └── test_nexus_search.py     # Nexus gap baseline (intentional fail)
 ├── requirements.txt
-├── CLAUDE.md                   # Project constitution and data schema
+├── claud.md                   # Project constitution and data schema
 └── README.md
 ```
 

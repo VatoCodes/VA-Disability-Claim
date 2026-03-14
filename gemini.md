@@ -16,12 +16,25 @@
 ### Ground Truth (`config/test_truth.json`)
 ```json
 {
-  "NAME": "string",
-  "SSN": "string (XXX-XX-XXXX)",
-  "SERVICE_NUM": "string (e.g. RA12345678)",
-  "DOB": "string (MM/DD/YYYY)",
-  "LOCATION": "string",
-  "UNIT": "string"
+  "PII": {
+    "NAME": "string",
+    "SSN": "string (XXX-XX-XXXX)",
+    "SERVICE_NUM": "string (e.g. RA12345678)",
+    "DOB": "string (MM/DD/YYYY)",
+    "LOCATION": "string",
+    "UNIT": "string"
+  },
+  "CLAIMS": {
+    "DC XXXX": {
+      "condition": "string",
+      "expected_evidence": ["string[] — keywords"],
+      "caluza": {
+        "diagnosis": "bool",
+        "event": "bool",
+        "nexus": "bool"
+      }
+    }
+  }
 }
 ```
 
@@ -107,3 +120,4 @@
 - 2026-03-13: Added page_numbers, is_chronic, found_in, rejected_claims, html_report output path.
 - 2026-03-13: chronicity.dates_found scoped to ±500 char claim window (was document-level). service_start/service_end implemented and injected into LLM prompts.
 - 2026-03-13: filter_claims() and score_claims() parallelized with ThreadPoolExecutor(max_workers=2, timeout=120s). Ollama concurrency limit on M1 Pro 16 GB with 12B model is effectively 1 inference/request; max_workers=2 is the safe ceiling.
+- 2026-03-13: Expanded `test_truth.json` with `CLAIMS` object for medical ground truth.

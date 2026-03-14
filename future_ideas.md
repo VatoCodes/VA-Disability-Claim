@@ -10,13 +10,14 @@ These are feature ideas, optimizations, and technical debt items to consider for
 - **Problem**: We currently use Microsoft Presidio for baseline PII redaction. While decent for general names and SSNs, it lacks the context-awareness to accurately scrub complex medical datasets without leaking tricky PHI (like specific localized clinic names) or accidentally scrubbing valid medical conditions that sound like names (e.g., "Parkinson's").
 - **Solution**: Integrate the John Snow Labs (JSL) Healthcare NLP Docker container. We need to implement the fallback execution path in `main_orchestrator.py` so that if Presidio scores below 95% on the `MilitaryRedactionValidator`, the pipeline routes the text to the JSL container for enterprise-grade scrubbing.
 
-## 3. Autoresearch Optimization Loop (Karpathy Framework)
+## 3. Autoresearch Optimization Loop (Karpathy Framework) [/] IN PROGRESS (2026-03-13)
 - **Problem**: We are manually tweaking `fuzzy_threshold` parameters and system prompts for the Context and Evidence validators. Finding the most accurate configuration is slow and relies on guessing.
 - **Solution**: Implement an autonomous, self-improving loop inspired by Karpathy's "Autoresearch".
   1. Create `config.yaml` to hold our target variables (fuzzy thresholds, system prompts).
   2. The agent reads the current config, makes an isolated modification based on a hypothesis, and triggers a pipeline run against `test_truth.json`.
   3. Objective metric is generated (e.g., 98/100 privacy score, 92/100 correct diagnosis matches).
   4. The loop runs overnight, automatically saving configurations that improve the score and discarding those that lower it.
+- **Status**: Established `config/test_truth.json` with medical ground truth and refined the evaluation loop logic. Baseline established.
 
 ## 4. OCR Confidence Thresholding for Scanned PDFs
 - **Problem**: DocTR fallback on scanned documents is highly accurate, but it doesn't gracefully handle entirely blank pages or exceptionally blurry artifacts, wasting CPU cycles.
@@ -34,6 +35,7 @@ These are feature ideas, optimizations, and technical debt items to consider for
 
 ## 7. ~~Deep Knowledge Extraction (VBKB & Reddit)~~ ✅ DONE (2026-03-13)
 - **Implemented** crawlers for site-wide knowledge extraction and a processor to synthesize community insights.
+- **Recent**: Added article content extraction and standard output paths.
 
 ## 9. Tiered Model Support (Hardware-Aware Defaults)
 - **Problem**: The pipeline now defaults to `mistral-nemo:12b`. Veterans on 8 GB machines need to manually switch back to `mistral:7b`.
@@ -42,8 +44,9 @@ These are feature ideas, optimizations, and technical debt items to consider for
 ## ~~10. Service Period Context Injection~~ ✅ DONE (2026-03-13)
 - **Implemented** in `src/context_validator.py` and `src/evidence_validator.py` — `service_start`/`service_end` params injected into LLM prompts. Exposed as `--service-start` / `--service-end` CLI flags in `main_orchestrator.py`.
 
-## 12. Dedicated Nexus Search Pass
+## 12. Dedicated Nexus Search Pass [PRIORITY]
 - **Problem**: Medical Nexus is missing from all scored claims. The 300-char snippet window around matched keywords only captures encounter note text — "at least as likely as not" nexus language appears in C&P exam narratives and DBQ forms, not in the same paragraph as the condition keyword.
+- **Baseline**: `tests/test_nexus_search.py` confirms that 500-char windows miss distant nexus evidence.
 - **Solution**: After the initial `ClaimMapper` pass, run a second targeted search across the full document text for known nexus phrases ("at least as likely as not", "due to service", "secondary to", "nexus", "service-connected"). Associate any nexus hits with the nearest condition keyword and inject the nexus snippet into that claim's `evidence_snippet` before `EvidenceValidator` runs. This should lift the top D-grade claims (Lumbosacral Strain, Tinnitus, Kidney Stones) to B or A.
 
 ## ~~11. Multi-Document Aggregated Pipeline Run~~ ✅ DONE (2026-03-13)

@@ -154,8 +154,23 @@ Unified findings from disparate sources into a structured insight report:
 - `max_workers=2, timeout=120s` is the safe operating point: thread 2 waits at most 1 inference time in queue (~30s) + processes in ~30s = 60s < 120s.
 - Total LLM time is `N × inference_time` regardless of `max_workers` (Ollama serializes anyway). Parallelism saves only Python-level thread-scheduling overhead.
 
+### Nexus Search Pass Baseline
+**Date**: 2026-03-13  
+**Tool**: `tests/test_nexus_search.py` (Synthetic high-padding document)
+
+Established a baseline to measure the "Nexus Gap" where diagnosis and evidence are separated by large amounts of unrelated text.
+
+| Metric | Result | Insight |
+|---|---|---|
+| **Matched Snippet** | ~800 chars | Only contains the primary keyword match |
+| **Nexus Statement Distance** | ~2200 chars | Far outside the default 300-char context window |
+| **Caluza: Medical Nexus** | **NOT FOUND (False Negative)** | LLM correctly identifies that nexus is missing from the snippet, even though it exists elsewhere in the doc |
+
+**Net result**: This confirms a "Search Pass" is required as a second-stage optimization. The agent needs to perform a targeted second scan for "nexus", "due to", and "likely as not" language across the entire document once a claim is flagged, not just within the primary snippet.
+
 ## Constraints
 - **LLM Dependency**: Without Ollama running, ContextValidator and EvidenceValidator fall back to heuristics, producing high false-positive rates and all-F grades.
 - **OCR Handwriting**: DocTR handles printed text well but garbles handwritten cursive on military intake forms (HAIMS).
 - **Caluza Triangle — Nexus Gap**: Current Diagnosis and In-Service Event are consistently found via service-date injection and keyword matching. Medical Nexus ("at least as likely as not") is lexically absent from encounter notes — it requires C&P exam reports or DBQ forms not yet in the pipeline.
+- **Snippet Window Limitation**: 800-char total windows (300 context each side + keyword) are insufficient for multi-page documents where Nexus language resides in distinct sections (e.g. at the bottom of a 3-page clinical note).
 - **Ollama Concurrency**: Single-threaded inference on M1 Pro 16 GB with 12B models; `max_workers > 2` with `timeout=60s` causes mass timeouts.

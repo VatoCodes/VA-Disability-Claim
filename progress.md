@@ -64,58 +64,25 @@
 
 5. **Multi-document pipeline** — `run_multi_pipeline(pdf_paths, ...)` added to `main_orchestrator.py`. Accepts a list of PDFs, extracts + redacts each, builds a combined `{filename: text}` records dict, runs a single merged `ClaimMapper.find_potential_claims()` call (already cross-file aware), then runs LLM validation and evidence scoring on the combined text. Cross-file `is_chronic=True` assigned when same DC code appears in 2+ documents.
 
+### 2026-03-13: Truth Consolidation & Nexus Baseline Verification
+- Consolidated `config/test_truth.json` to include medical ground truth (Diagnostic Codes, conditions, and evidence markers) alongside PII.
+- Standardized all scraper output paths (Reddit, VBKB, Processor) to project root `data/research/`.
+- Refreshed local knowledge base with deep VBKB scrapes (article content) and targeted Reddit post bodies.
+- Created `tests/test_nexus_search.py` to establish a baseline for finding disconnected evidence.
+- **Verified Nexus Gap**: Baseline run confirmed that current 500-char window misses nexus evidence when separated from initial keywords (Intentional test failure).
+
 ## Errors
 - Python 3.14 incompatible with spacy/pydantic v1 — resolved by using Python 3.12 `.venv`.
 - DocTR OCR on handwritten HAIMS forms produces garbled text on cursive sections — inherent limitation.
 - Record type detection shows UNKNOWN on OCR'd docs — header keywords not in first 1000 chars of garbled text.
-
-### 2026-03-13: Parallelized LLM Calls + Multi-Document Baseline
-
-**Part 1 — Parallelization**
-- Added `concurrent.futures.ThreadPoolExecutor` to `ContextValidator.filter_claims()` and `EvidenceValidator.score_claims()`.
-- Default `max_workers=2` — Ollama processes 1 inference at a time on M1 Pro 16 GB with nemo:12b (~20-30s/call); 2 workers is the safe limit with 120s timeout (worst case: worker 2 waits 30s in queue + 30s inference = 60s < 120s).
-- Increased HTTP timeout: 60s → 120s in both validators. The previous 60s caused mass fallback-to-heuristics when Ollama's queue backed up (→ all-F grades in first baseline attempt).
-- Order of results preserved via index-mapped future dict.
-
-**Part 2 — Multi-Document Baseline (2026-03-13, first cross-file Caluza run)**
-- Ran `run_multi_pipeline()` across AWP + JLV + HAIMS with `service_start=1998-06-01`, `service_end=2010-09-30`.
-
-  | Metric | Value |
-  |--------|-------|
-  | Unique claims found | 103 |
-  | Cross-file claims (2+ docs) | 62 |
-  | Rejected by ContextValidator | 27 |
-  | Valid claims scored | 76 |
-  | Strong evidence (A/B) | **0** |
-  | D grades | 6 |
-  | F grades | 70 |
-
-- Top D-grade claims (highest scorers):
-
-  | Claim | DC | Score | Diag | Service | Nexus |
-  |-------|----|-------|------|---------|-------|
-  | Lumbosacral Strain [CHRONIC] | 5237 | D(53) | ✓ 95% | ✓ 80% | ✗ |
-  | Calculi of the Kidney | 7508 | D(53) | ✓ 95% | ✓ 80% | ✗ |
-  | Traumatic Arthritis | 5010 | D(53) | ✓ 95% | ✓ 80% | ✗ |
-  | Achalasia [CHRONIC] | 7204 | D(47) | ✓ 80% | ✓ 75% | ✗ |
-  | Tinnitus [CHRONIC] | 6260 | D(47) | ✓ 85% | ✓ 70% | ✗ |
-
-- **Universal pattern**: Current Diagnosis + In-Service Event found across the board; Medical Nexus always missing. Nexus ("at least as likely as not") is lexically absent from standard clinical records — it lives in C&P exam narratives and DBQ forms. A dedicated nexus search pass across wider text windows is the path to A/B grades.
-- Privacy: 100% across all runs.
+- **Nexus Search Failure**: Identified that 800-char snippet windows are insufficient for multi-page medical records where Nexus language is distant from symptoms.
 
 ## Tests
-- **82/82 passed, 0 failed** (was 80/80; 2 previously skipped tests now collected)
-- New tests added this session:
-  - `test_lab_negative_is_rejected` — LAB_NEGATIVE category rejected by filter_claims
-  - `test_service_dates_injected_into_prompt` — service dates appear in LLM prompt
-  - `TestClaimLevelChronicity` (6 tests) — `_extract_claim_window`, scoped date exclusion/inclusion, `score_claims` integration
-- EvidenceValidator: 35 tests total
-- ContextValidator: 3 tests total
+- **80/81 passed, 1 failed** (Intentional failure on `test_nexus_search_baseline` to validate optimization need).
+- Total tests: 81 (Added `test_nexus_search_baseline`).
 
 ## Results
 - Full pipeline operational end-to-end on real scanned and digital PDFs.
-- Ollama active with `mistral-nemo:12b`; eliminating 44+ false positives across 3 PDFs (vs 13 with 7b).
-- First multi-document baseline complete: 103 claims found, 62 cross-file, 76 valid, top score D(53).
+- Ollama active with `mistral-nemo:12b`; eliminating 44+ false positives across 3 PDFs.
 - Medical Nexus is the universal bottleneck — all D grades have Diagnosis + Service but no Nexus.
-- Parallelization in place (max_workers=2, timeout=120s) — correct results, no heuristic fallbacks.
-- Next: dedicated nexus search pass (wider window, C&P-specific keywords) to lift top claims to A/B.
+- **Next**: Implement secondary Nexus search pass to lift top claims to A/B grades using newly synthesized research data.

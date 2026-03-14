@@ -13,7 +13,8 @@ class DeepVBKBScraper:
         self.headers = {
             'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
         }
-        self.output_file = Path(output_file)
+        project_root = Path(__file__).resolve().parent.parent.parent
+        self.output_file = project_root / output_file
         self.knowledge_base = {}
 
     def fetch_sitemap_urls(self):
