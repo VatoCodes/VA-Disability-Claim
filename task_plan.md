@@ -5,6 +5,7 @@
 - [x] Phase 3: A - Architect (Redactor, validator, mapper, orchestrator)
 - [x] Phase 4: S - Stylize (Report generator, README)
 - [x] Phase 5: T - Trigger (Tests, validation)
+- [ ] Phase 6: O - Optimize (Autoresearch Framework)
 
 ## Goals
 - [x] Complete Discovery

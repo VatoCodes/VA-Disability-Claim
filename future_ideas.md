@@ -10,7 +10,15 @@ These are feature ideas, optimizations, and technical debt items to consider for
 - **Problem**: We currently use Microsoft Presidio for baseline PII redaction. While decent for general names and SSNs, it lacks the context-awareness to accurately scrub complex medical datasets without leaking tricky PHI (like specific localized clinic names) or accidentally scrubbing valid medical conditions that sound like names (e.g., "Parkinson's").
 - **Solution**: Integrate the John Snow Labs (JSL) Healthcare NLP Docker container. We need to implement the fallback execution path in `main_orchestrator.py` so that if Presidio scores below 95% on the `MilitaryRedactionValidator`, the pipeline routes the text to the JSL container for enterprise-grade scrubbing.
 
-## 3. OCR Confidence Thresholding for Scanned PDFs
+## 3. Autoresearch Optimization Loop (Karpathy Framework)
+- **Problem**: We are manually tweaking `fuzzy_threshold` parameters and system prompts for the Context and Evidence validators. Finding the most accurate configuration is slow and relies on guessing.
+- **Solution**: Implement an autonomous, self-improving loop inspired by Karpathy's "Autoresearch".
+  1. Create `config.yaml` to hold our target variables (fuzzy thresholds, system prompts).
+  2. The agent reads the current config, makes an isolated modification based on a hypothesis, and triggers a pipeline run against `test_truth.json`.
+  3. Objective metric is generated (e.g., 98/100 privacy score, 92/100 correct diagnosis matches).
+  4. The loop runs overnight, automatically saving configurations that improve the score and discarding those that lower it.
+
+## 4. OCR Confidence Thresholding for Scanned PDFs
 - **Problem**: DocTR fallback on scanned documents is highly accurate, but it doesn't gracefully handle entirely blank pages or exceptionally blurry artifacts, wasting CPU cycles.
 - **Solution**: Implement an image pre-processing step (via OpenCV) before DocTR extraction to threshold the image and detect if it is "mostly blank" to entirely skip processing that page.
 

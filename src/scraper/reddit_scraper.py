@@ -26,7 +26,9 @@ OUTPUT_DIR = PROJECT_ROOT / "data" / "research"
 
 SUBREDDITS = [
     "https://www.reddit.com/r/VeteransBenefits/search/?q=evidence&sort=top&t=all",
-    "https://www.reddit.com/r/VeteransBenefits/search/?q=nexus+letter&sort=top&t=all",
+    "https://www.reddit.com/r/VeteransBenefits/search/?q=nexus+letter+example&sort=top&t=all",
+    "https://www.reddit.com/r/VeteransBenefits/search/?q=my+nexus+letter&sort=top&t=all",
+    "https://www.reddit.com/r/VeteransBenefits/search/?q=success+nexus&sort=top&t=all",
     "https://www.reddit.com/r/VeteransBenefits/search/?q=denial&sort=top&t=all",
     "https://www.reddit.com/r/VeteransBenefits/search/?q=caluza+triangle&sort=top&t=all",
     "https://www.reddit.com/r/VeteransBenefits/search/?q=C%26P+exam&sort=top&t=all",
@@ -85,7 +87,7 @@ def scrape_reddit() -> list[dict]:
                             "type": "evidence_topic",
                         })
 
-            # Collect discussion links
+            # Collect discussion links and selftext
             discussions = []
             seen_urls = set()
             for link in soup.find_all("a", href=True):
@@ -95,8 +97,18 @@ def scrape_reddit() -> list[dict]:
                     seen_urls.add(href)
                     # Only keep posts with evidence-related keywords
                     if any(kw in text.lower() for kw in EVIDENCE_KEYWORDS):
+                        # Attempt to find selftext snippet (Reddit search results often have a 'p' tag or specific class near the title)
+                        parent = link.find_parent("div")
+                        selftext = ""
+                        if parent:
+                            # Search for generic text blocks near the link
+                            text_blocks = parent.find_all("p")
+                            if text_blocks:
+                                selftext = " ".join([p.get_text(strip=True) for p in text_blocks])
+
                         discussions.append({
                             "title": text[:200] + "..." if len(text) > 200 else text,
+                            "selftext": selftext[:1000] if selftext else "", # Capture up to 1000 chars of the post body
                             "url": href if href.startswith("http") else f"https://www.reddit.com{href}",
                             "type": "discussion",
                         })
